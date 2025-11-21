@@ -1,0 +1,812 @@
+---
+title: "Forecasting Assignment"
+output: html_document
+date: "2023-11-24"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+#Base Code
+
+#Set Working Directory
+setwd("C:/Users/35385/OneDrive - TCDUD.onmicrosoft.com/Documents/train")
+
+#Funtcion to convert frequency from strings to integer
+convert_frequency = function(freq){
+  Freq_string = c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number = c(365.25, 365.25*24, 12, 4, 52, 1)
+  ind  = which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+frequencyfile <- paste("./frequency.csv")#time series freuencies
+aheadfile <- paste("./ahead.csv")#time series freuencies
+name <- paste("./train_",1,".csv",sep="")#time series train1.csv
+
+#Put train_1.csv in the form of a matrix and load it in
+y<- as.matrix(read.csv(name))#load data
+frequency<- as.matrix(read.csv(frequencyfile))#load data
+frequency[1]
+ahead <- as.matrix(read.csv(aheadfile))#load data
+ahead[1]
+
+library("fpp2")
+data <- ts(data = y, frequency = convert_frequency(frequency[1]))#we  transform it into a time-series
+autoplot(data)
+```
+
+
+Naive Method (Given with assignment)
+```{r}
+# we load the first time series
+ind=1 # index ts
+h = ahead[ind]  # forecast horizon
+name <- paste("./train_",ind,".csv",sep="")#time series train1.csv
+y <- as.matrix(read.csv(name))#load data
+data <- ts(data = y, frequency = convert_frequency(frequency[ind]))#we transform it into a time-series
+model <- auto.arima(data,2)
+index = 1:h
+summary(model)
+df <- cbind(index, as.matrix(model$mean) )#we save the predictions with the index
+for (ind in 2:600){
+  h = ahead[ind]
+  name <- paste("./train_",ind,".csv",sep="")#time series train1.csv
+  y<- as.matrix(read.csv(name))#load data
+  data <- ts(data = y, frequency = convert_frequency(frequency[ind]))#we transform it into a time-series
+  model <- naive(data,h) 
+  predictions <- as.matrix(model$mean)
+  #save the forecast
+  
+  index = 1:h
+  df<-rbind(df,cbind(as.integer(nrow(df)+index),predictions) )
+  
+}
+write.table(df, file ="my_prediction.csv", 
+            col.names = c("Id","Predicted"),
+            sep=",",
+            row.names=FALSE)
+
+```
+
+Auto-Arima Attempt #1
+```{r}
+# Set initial values for d and D
+initial_d <- 0  # First differencing
+initial_D <- 0  # Seasonal differencing (set to 1 if there's clear seasonality)
+
+# Fitting the AUTO.ARIMA model with manual differencing parameters
+auto_arima_model <- auto.arima(data, d=initial_d, D=initial_D, stepwise=TRUE, approximation=FALSE)
+
+# Check the summary
+summary(auto_arima_model)
+
+#AUTO-ARIMA first attempt
+library(forecast) 
+
+# Initialize the dataframe
+df <- data.frame(Id = integer(), Predicted = numeric())
+
+for (ind in 1:600) {
+  cat("Processing time series:", ind, "\n")  # Monitor progress
+  h = ahead[ind]  # Forecast horizon
+  name <- paste("./train_", ind, ".csv", sep = "")  # Time series file name
+  y <- as.matrix(read.csv(name))  # Load data
+  data <- ts(data = y, frequency = convert_frequency(frequency[ind]))  # Transform into a time-series
+  
+  # Fit the ARIMA model with limits to reduce computation time
+  model <- auto.arima(data, d=initial_d, D=initial_D, stepwise=TRUE, approximation=TRUE, max.p=1, max.q=1)
+  
+  # Generate forecasts
+  forecasts <- forecast(model, h=h)
+  predictions <- forecasts$mean  # Extract the mean forecasts
+  
+  # Prepare and append to the data frame
+  index <- 1:h
+  current_df <- data.frame(Id = as.integer(nrow(df) + index), Predicted = as.matrix(predictions))
+  df <- rbind(df, current_df)
+}
+
+# Write the final predictions to a CSV file
+write.table(df, file ="my_prediction2.csv", 
+            col.names = c("Id", "Predicted"),
+            sep = ",",
+            row.names = FALSE)
+```
+
+Auto-Arima attempt #2 
+Changed the stepwise paramater to FALSE which increases the profiency of the model but slows down computation time significantly 
+```{r}
+# Set initial values for d and D
+initial_d <- 0  # First differencing
+initial_D <- 0  # Seasonal differencing (set to 1 if there's clear seasonality)
+
+# Fitting the AUTO.ARIMA model with manual differencing parameters
+auto_arima_model <- auto.arima(data, d=initial_d, D=initial_D, stepwise=TRUE, approximation=FALSE)
+
+# Check the summary
+summary(auto_arima_model)
+
+#AUTO-ARIMA first attempt
+library(forecast) 
+
+# Initialize the dataframe
+df <- data.frame(Id = integer(), Predicted = numeric())
+
+for (ind in 1:600) {
+  cat("Processing time series:", ind, "\n")  # Monitor progress
+  h = ahead[ind]  # Forecast horizon
+  name <- paste("./train_", ind, ".csv", sep = "")  # Time series file name
+  y <- as.matrix(read.csv(name))  # Load data
+  data <- ts(data = y, frequency = convert_frequency(frequency[ind]))  # Transform into a time-series
+  
+  # Fit the ARIMA model with limits to reduce computation time
+  model <- auto.arima(data, d=initial_d, D=initial_D, stepwise=FALSE, approximation=TRUE, max.p=1, max.q=1)
+  
+  # Generate forecasts
+  forecasts <- forecast(model, h=h)
+  predictions <- forecasts$mean  # Extract the mean forecasts
+  
+  # Prepare and append to the data frame
+  index <- 1:h
+  current_df <- data.frame(Id = as.integer(nrow(df) + index), Predicted = as.matrix(predictions))
+  df <- rbind(df, current_df)
+}
+
+# Write the final predictions to a CSV file
+write.table(df, file ="my_prediction2.csv", 
+            col.names = c("Id", "Predicted"),
+            sep = ",",
+            row.names = FALSE)
+```
+
+
+Auto-Arima #3 MAE = 573.0326
+Implement a training method which uses the ahead function to split the data set into a train and test set. This allows us to generate a MAE on our prediction.
+```{r}
+
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+
+```
+
+
+Auto-Arima #4 MAE = 1408.018
+
+```{r}
+
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=initial_d, D=initial_D, stepwise=FALSE, approximation=TRUE, max.p=1, max.q=1)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+
+```
+
+Auto-Arima #5 MAE = 553.9456 KAGGLE = 566.29618
+Set d to 1. The d hyperparamter allows us to decide what differencing order
+```{r}
+
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=1, D=initial_D, stepwise=FALSE, approximation=TRUE, max.p=1, max.q=1)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+
+```
+
+
+AUTO-Arima attempt #6 MAE = 553.9456
+Set the D paramater to 1
+```{r}
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=1, D=1, stepwise=FALSE, approximation=TRUE, max.p=1, max.q=1)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+
+```
+
+AUTO-Arima attempt #7 MAE = 1534.961
+Set the d paramater to 2
+```{r}
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=2, D=1, stepwise=FALSE, approximation=TRUE, max.p=1, max.q=1)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+
+```
+
+AUTO-Arima attempt #8 MAE = 553.9456
+Set the D paramater to 2 and the d paramater to 1 again
+```{r}
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=2, D=1, stepwise=FALSE, approximation=TRUE, max.p=1, max.q=1)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+```
+
+AUTO-Arima attempt #9 MAE = 555.7752
+Set the D paramater to 1 and the d paramater to 1 again and approximation to FALSE
+```{r}
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=1, D=1, stepwise=FALSE, approximation=FALSE, max.p=1, max.q=1)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+```
+
+AUTO-Arima attempt #9 MAE = 555.7752
+Set the D paramater to 1 and the d paramater to 1 again and approximation to FALSE and set max.p=2
+```{r}
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=1, D=1, stepwise=FALSE, approximation=FALSE, max.p=2, max.q=1)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+```
+
+AUTO-Arima attempt #10 MAE = 551.3903
+Set the D paramater to 1 and the d paramater to 1 again and approximation to FALSE and set max.p=3
+```{r}
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=1, D=1, stepwise=FALSE, approximation=FALSE, max.p=3, max.q=1)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+```
+
+AUTO-Arima attempt #11 MAE = 550.5287
+Set the D paramater to 1 and the d paramater to 1 again and approximation to FALSE and set max.p=4
+```{r}
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=1, D=1, stepwise=FALSE, approximation=FALSE, max.p=4, max.q=1)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+```
+
+AUTO-Arima attempt #12 MAE = 547.052
+Set the D paramater to 1 and the d paramater to 1 again and approximation to TRUE and set max.p=4
+```{r}
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=1, D=1, stepwise=FALSE, approximation=TRUE, max.p=4, max.q=1)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+```
+
+AUTO-Arima attempt #13 MAE = 551.3746
+Set the D paramater to 1 and the d paramater to 1 again and approximation to TRUE and set max.p=5
+```{r}
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=1, D=1, stepwise=FALSE, approximation=TRUE, max.p=5, max.q=1)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+```
+
+AUTO-Arima attempt #14 MAE = 547.4643
+Set the D paramater to 1 and the d paramater to 1 again and approximation to TRUE and set max.p=4 and max.q = 2
+```{r}
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=1, D=1, stepwise=FALSE, approximation=TRUE, max.p=4, max.q=2)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+```
+
+AUTO-Arima attempt #15 MAE = 553.0597
+Set the D paramater to 1 and the d paramater to 1 again and approximation to TRUE and set max.p=4 and max.q = 4
+```{r}
+calculate_mae <- function(actuals, predictions) {
+  mae <- mean(abs(predictions - actuals))
+  return(mae)
+}
+
+convert_frequency <- function(freq) {
+  Freq_string <- c("Daily", "Hourly", "Monthly", "Quarterly", "Weekly", "Yearly")
+  Freq_number <- c(365.25, 365.25 * 24, 12, 4, 52, 1)
+  ind <- which(freq == Freq_string)
+  return(Freq_number[ind])
+}
+
+
+perform_time_series_cv <- function(data, h) {
+  n <- length(data)
+  train_set <- data[1:(n - h)]
+  test_set <- data[(n - h + 1):n]
+  
+  model <- auto.arima(train_set, d=1, D=1, stepwise=FALSE, approximation=TRUE, max.p=4, max.q=4)
+  
+  predictions <- forecast(model, h = h)$mean
+  mae_value <- calculate_mae(test_set, predictions)
+  return(mae_value)
+}
+
+average_maes <- rep(NA, 600)
+for (ind in 1:600) {
+  name <- paste("./train_",ind,".csv", sep="")#time series freuqencies
+  y <-as.matrix(read.csv(name))  
+  # Convert the series to a time series object
+  data <- ts(y, frequency = convert_frequency(frequency[ind]))
+  h <- ahead[ind]  # Get the forecast horizon for the current series
+  average_maes[ind] <- perform_time_series_cv(data, h)
+  
+}
+# Calculate the overall average MAE, excluding NAs
+overall_average_mae <- mean(average_maes, na.rm = TRUE)
+# Save the overall average MAE to a file or print it
+write.table(overall_average_mae, file = "overall_average_mae.csv", col.names = FALSE, row.names = FALSE)
+print(overall_average_mae)
+```
+
